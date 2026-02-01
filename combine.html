@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Phonics Super Arcade</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/dist/confetti.browser.min.js"></script>
+
+    <style>
+        /* --- GLOBAL & ANIMATIONS --- */
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; padding: 0; font-family: 'Comic Sans MS', 'Segoe UI', cursive, sans-serif; overflow: hidden; background: #2c3e50; }
+        
+        @keyframes popIn { 0% { transform: scale(0); } 80% { transform: scale(1.1); } 100% { transform: scale(1); } }
+        @keyframes float { 0% { transform: translateY(0px); } 50% { transform: translateY(-10px); } 100% { transform: translateY(0px); } }
+
+        /* --- MAIN MENU STYLES --- */
+        #main-menu {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #FF9966, #FF5E62);
+            display: flex; flex-direction: column; align-items: center;
+            z-index: 9999; overflow-y: auto; padding: 20px;
+        }
+
+        .menu-header { 
+            font-size: 3rem; color: #fff; text-shadow: 3px 3px 0 #000; 
+            margin: 20px 0; text-align: center; animation: float 3s infinite ease-in-out; 
+            font-weight: 900; letter-spacing: 2px;
+        }
+
+        .menu-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px; width: 100%; max-width: 900px; padding-bottom: 50px;
+        }
+
+        .game-card {
+            background: white; border-radius: 15px; padding: 15px;
+            text-align: center; cursor: pointer; transition: transform 0.2s;
+            border-bottom: 6px solid rgba(0,0,0,0.1);
+        }
+        .game-card:hover { transform: translateY(-5px); }
+        .game-card:active { transform: translateY(2px); border-bottom-width: 2px; }
+
+        .card-snake { border-top: 5px solid #2ecc71; }
+        .card-eboard { border-top: 5px solid #3498db; }
+        .card-memory { border-top: 5px solid #9b59b6; }
+        .card-audio { border-top: 5px solid #f1c40f; }
+        .card-whack { border-top: 5px solid #e74c3c; }
+
+        .game-icon { font-size: 3rem; margin-bottom: 5px; display: block; }
+        .game-title { font-size: 1.2rem; font-weight: 800; color: #333; }
+
+        /* --- SHARED UI --- */
+        #back-home-btn {
+            position: fixed; top: 10px; left: 10px; z-index: 10000;
+            background: #ff4757; color: white; border: none; padding: 8px 15px;
+            border-radius: 50px; font-weight: bold; cursor: pointer; display: none;
+            box-shadow: 0 4px 0 #c0392b; font-size: 0.9rem;
+        }
+        #back-home-btn:active { transform: translateY(4px); box-shadow: none; }
+
+        .game-view { 
+            display: none; width: 100%; height: 100vh; position: absolute; top:0; left:0; 
+            flex-direction: column; align-items: center; justify-content: center;
+        }
+        
+        .overlay-end {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); display: none; flex-direction: column;
+            justify-content: center; align-items: center; color: white; z-index: 50;
+        }
+        .btn-restart {
+            padding: 12px 30px; font-size: 1.2rem; border-radius: 50px; border: none;
+            background: #2ecc71; color: white; cursor: pointer; font-weight: bold; margin-top: 20px;
+        }
+
+        /* --- GAME 1: SNAKE FIXED --- */
+        #snake-view { background: #1a1a2e; justify-content: flex-start; }
+        
+        #snake-view .header-panel { 
+            width: 100%; background: #16213e; padding: 10px; text-align: center; 
+            border-bottom: 3px solid #0f3460; box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            margin-bottom: 20px;
+        }
+        
+        .snake-container-box {
+            padding: 10px;
+            background: #0f3460;
+            border-radius: 15px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            border: 4px solid #3498db;
+        }
+        
+        #snake-canvas { 
+            background: #1a1a2e; border-radius: 5px; display: block;
+        }
+        
+        .swipe-hint { color: rgba(255,255,255,0.5); font-size: 0.9rem; margin-top: 10px; }
+
+        /* --- GAME 2: E-BOARD --- */
+        #eboard-view { background: #f0f2f5 url("background.gif") center/cover fixed; overflow-y: auto; justify-content: flex-start; padding-top: 50px; }
+        .eb-container { width: 90%; max-width: 600px; background: rgba(255,255,255,0.95); padding: 20px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); margin-top: 20px;}
+        .eb-visual { display: flex; justify-content: center; gap: 15px; align-items: center; margin-bottom: 15px; }
+        .eb-img { width: 150px; height: 150px; border: 3px solid #3b82f6; border-radius: 15px; background: white; object-fit: contain; }
+        .eb-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        .eb-btn { padding: 12px; border: 2px solid #ccc; border-radius: 10px; background: white; font-size: 1.3rem; font-weight: bold; }
+        .eb-btn.correct { background: #2ecc71; color: white; } .eb-btn.wrong { background: #e74c3c; color: white; }
+
+        /* --- GAME 3: MEMORY MATCH --- */
+        #memory-view { background: #8e44ad; padding: 10px; }
+        .mem-grid { 
+            display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; 
+            width: 95%; max-width: 500px; 
+            height: 60vh;
+            margin-top: 10px;
+        }
+        .mem-card {
+            background: white; border-radius: 10px; cursor: pointer; position: relative;
+            transform-style: preserve-3d; transition: transform 0.4s; box-shadow: 0 4px 0 rgba(0,0,0,0.2);
+            height: 100%;
+        }
+        .mem-card.flipped { transform: rotateY(180deg); }
+        .mem-face {
+            position: absolute; width: 100%; height: 100%; backface-visibility: hidden;
+            display: flex; justify-content: center; align-items: center; border-radius: 10px;
+        }
+        .mem-front { background: #f1c40f; color: #fff; font-size: 2rem; }
+        .mem-back { background: #ecf0f1; transform: rotateY(180deg); padding: 2px; }
+        .mem-back img { width: 80%; height: 80%; object-fit: contain; }
+        .mem-back span { font-size: 1.5rem; font-weight: bold; color: #333; }
+
+        /* --- GAME 4: AUDIO HUNTER --- */
+        #audio-view { background: #f39c12; padding: 10px; }
+        .audio-play-btn {
+            width: 80px; height: 80px; border-radius: 50%; background: #fff; border: 4px solid #333;
+            font-size: 2.5rem; cursor: pointer; margin: 10px; box-shadow: 0 5px 0 rgba(0,0,0,0.2);
+        }
+        .audio-play-btn:active { transform: scale(0.9); }
+        .audio-grid { 
+            display: grid; grid-template-columns: 1fr 1fr; gap: 15px; 
+            width: 90%; max-width: 400px; 
+            height: 50vh;
+        }
+        .audio-card {
+            background: white; border-radius: 15px; padding: 5px; cursor: pointer;
+            border: 4px solid transparent; transition: transform 0.2s;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .audio-card img { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+        /* --- GAME 5: WHACK-A-BLEND --- */
+        #whack-view { background: #27ae60; justify-content: flex-start; padding-top: 50px; }
+        .whack-header { display: flex; justify-content: flex-end; width: 90%; color: white; font-weight: bold; gap: 20px; font-size: 1.2rem; }
+        .whack-target { 
+            background: white; padding: 10px; border-radius: 20px; margin: 10px; 
+            text-align: center; width: 80%; max-width: 350px; 
+            display: flex; align-items: center; justify-content: center; gap: 20px;
+        }
+        .whack-target img { height: 80px; object-fit: contain; }
+        .whack-board { 
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; 
+            width: 90%; max-width: 400px; margin-top: 10px; 
+        }
+        .hole { 
+            background: #1e8449; aspect-ratio: 1; border-radius: 50%; position: relative; 
+            box-shadow: inset 0 8px 8px rgba(0,0,0,0.5); overflow: hidden;
+        }
+        .mole {
+            width: 85%; height: 85%; background: #f1c40f; border-radius: 50%;
+            position: absolute; bottom: -100%; left: 7.5%; transition: bottom 0.2s;
+            display: flex; justify-content: center; align-items: center;
+            font-weight: bold; font-size: 1.5rem; color: #333; border: 3px solid #f39c12;
+            cursor: pointer;
+        }
+        .mole.up { bottom: 7.5%; }
+        .mole.hit { background: #e74c3c; transform: scale(0.9); }
+
+        @media (max-width: 600px) {
+            .menu-grid { grid-template-columns: 1fr; }
+            #snake-view .lives { font-size: 0.8rem; }
+            .eb-img { width: 120px; height: 120px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="main-menu">
+        <h1 class="menu-header">PHONICS ARCADE</h1>
+        <div class="menu-grid">
+            <div class="game-card card-snake" onclick="GameManager.launch('snake')">
+                <span class="game-icon">🐍</span>
+                <div class="game-title">Snake Phonics</div>
+                <div style="font-size:0.8rem; color:#555;">Use Arrow Keys or Swipe</div>
+            </div>
+            <div class="game-card card-eboard" onclick="GameManager.launch('eboard')">
+                <span class="game-icon">🎓</span>
+                <div class="game-title">e-Board Quiz</div>
+            </div>
+            <div class="game-card card-memory" onclick="GameManager.launch('memory')">
+                <span class="game-icon">🃏</span>
+                <div class="game-title">Memory Match</div>
+            </div>
+            <div class="game-card card-audio" onclick="GameManager.launch('audio')">
+                <span class="game-icon">🎧</span>
+                <div class="game-title">Audio Hunter</div>
+            </div>
+            <div class="game-card card-whack" onclick="GameManager.launch('whack')">
+                <span class="game-icon">🔨</span>
+                <div class="game-title">Whack-a-Blend</div>
+            </div>
+        </div>
+    </div>
+
+    <button id="back-home-btn" onclick="GameManager.returnToMenu()">🏠 MENU</button>
+    
+    <audio id="s-correct" src="correct.mp3"></audio>
+    <audio id="s-wrong" src="wrong.mp3"></audio>
+    <audio id="s-word" src=""></audio>
+    <audio id="bg-music" src="bmusic.mp3" loop></audio>
+
+    <div id="snake-view" class="game-view">
+        <div class="header-panel">
+            <div style="display:flex; justify-content:space-between; width:100%; max-width:500px; margin:auto; font-weight:bold; padding: 0 20px;">
+                <span id="snake-score">SCORE: 0</span>
+                <span id="snake-timer" style="color:#f1c40f">03:00</span>
+            </div>
+            <div class="lives" id="snake-lives">❤️❤️❤️❤️❤️</div>
+            <div style="margin-top:10px; display:flex; align-items:center; justify-content:center; gap:10px;">
+                <img id="snake-img" src="" style="width:40px; height:40px; background:white; border-radius:50%; object-fit:contain; border:2px solid white;">
+                <span id="snake-word" style="font-size:1.5rem; font-weight:bold; color:#f1c40f">__</span>
+                <button onclick="SoundMgr.playWord()" style="background:none; border:none; font-size:1.5rem; cursor:pointer;">🔊</button>
+            </div>
+        </div>
+        
+        <div class="snake-container-box">
+            <canvas id="snake-canvas"></canvas>
+        </div>
+        <div class="swipe-hint">PC: Arrows • Mobile: Swipe</div>
+
+        <div id="snake-overlay" class="overlay-end">
+            <h1>GAME OVER</h1>
+            <h2 id="snake-final">0</h2>
+            <button class="btn-restart" onclick="SnakeGame.start()">RESTART</button>
+        </div>
+    </div>
+
+    <div id="eboard-view" class="game-view">
+        <div class="eb-container">
+            <div style="display:flex; justify-content:space-between; font-weight:bold; margin-bottom:10px;">
+                <span id="eb-score">Score: 0</span>
+                <span id="eb-badge" style="background:#f39c12; color:white; padding:2px 10px; border-radius:10px;">Level 1</span>
+            </div>
+            <div class="eb-visual">
+                <img id="eb-img" class="eb-img" src="">
+                <button onclick="SoundMgr.playWord()" style="width:50px; height:50px; border-radius:50%; border:none; background:#8e44ad; color:white; font-size:1.2rem; cursor:pointer; box-shadow:0 4px 0 #6c3483;">🔊</button>
+            </div>
+            <div style="text-align:center; margin-bottom:15px;">
+                <h1 id="eb-word" style="font-size:2.5rem; letter-spacing:3px; color:#2c3e50; margin:0;">__</h1>
+            </div>
+            <div id="eb-choices" class="eb-choices"></div>
+            <button id="eb-next" onclick="EBoardGame.next()" style="width:100%; margin-top:15px; padding:12px; background:#3498db; color:white; border:none; border-radius:10px; font-weight:bold; font-size:1.1rem; display:none;">NEXT ➡️</button>
+        </div>
+        <div id="eb-overlay" class="overlay-end">
+            <h1>EXCELLENT!</h1>
+            <button class="btn-restart" onclick="EBoardGame.init()">PLAY AGAIN</button>
+        </div>
+    </div>
+
+    <div id="memory-view" class="game-view">
+        <h2 style="color:white; margin:10px 0;">Memory Match</h2>
+        <div style="color:white; margin-bottom:5px;">Pairs: <span id="mem-score">0</span>/4</div>
+        <div id="mem-grid" class="mem-grid"></div>
+        <div id="mem-overlay" class="overlay-end">
+            <h1>YOU DID IT!</h1>
+            <button class="btn-restart" onclick="MemoryGame.init()">PLAY AGAIN</button>
+        </div>
+    </div>
+
+    <div id="audio-view" class="game-view">
+        <h2 style="color:white; margin-bottom:10px;">Audio Hunter</h2>
+        <div style="background:rgba(255,255,255,0.2); padding:5px 20px; border-radius:20px; color:white; font-weight:bold; margin-bottom:10px;">
+            Score: <span id="aud-score">0</span>
+        </div>
+        <button class="audio-play-btn" onclick="SoundMgr.playWord()">🔊</button>
+        <p style="color:white; margin:10px 0;">Listen & Click!</p>
+        <div id="audio-grid" class="audio-grid"></div>
+        <div id="audio-overlay" class="overlay-end">
+            <h1>GREAT JOB!</h1>
+            <button class="btn-restart" onclick="AudioGame.init()">RESTART</button>
+        </div>
+    </div>
+
+    <div id="whack-view" class="game-view">
+        <div class="whack-header">
+            <span>Score: <span id="wh-score">0</span></span>
+            <span style="color:#f1c40f">Time: <span id="wh-time">60</span>s</span>
+        </div>
+        <div class="whack-target">
+            <img id="wh-img" src="">
+            <div id="wh-word" style="font-size:2rem; font-weight:bold; color:#333;">__</div>
+        </div>
+        <div class="whack-board" id="wh-board">
+            </div>
+        <div id="whack-overlay" class="overlay-end">
+            <h1>TIME'S UP!</h1>
+            <h2 id="wh-final">Score: 0</h2>
+            <button class="btn-restart" onclick="WhackGame.init()">PLAY AGAIN</button>
+        </div>
+    </div>
+
+    <script>
+        // --- DATASET ---
+        const DATA = {
+            1: { name: "L-Blends", data: [{w:"__UE",a:"GL",i:"glue.jpg",s:"glue.mp3"}, {w:"__AP",a:"CL",i:"clap.jpg",s:"clap.mp3"}, {w:"__ANE",a:"PL",i:"plane.jpg",s:"plane.mp3"}, {w:"__ONDE",a:"BL",i:"blonde.jpg",s:"blonde.mp3"}] },
+            2: { name: "R-Blends", data: [{w:"__AGON",a:"DR",i:"dragon.jpg",s:"dragon.mp3"}, {w:"__EE",a:"TR",i:"tree.jpg",s:"tree.mp3"}, {w:"__UIT",a:"FR",i:"fruit.jpg",s:"fruit.mp3"}, {w:"__USH",a:"BR",i:"brush.jpg",s:"brush.mp3"}] },
+            3: { name: "Master", data: [{w:"__EY",a:"GR",i:"grey.jpg",s:"grey.mp3"}, {w:"__AYON",a:"CR",i:"crayon.jpg",s:"crayon.mp3"}, {w:"__ETTY",a:"PR",i:"pretty.jpg",s:"pretty.mp3"}, {w:"__Y",a:"FL",i:"fly.jpg",s:"fly.mp3"}] }
+        };
+        const ALL_BLENDS = ["BL","CL","FL","GL","PL","SL","BR","CR","DR","FR","GR","TR","PR"];
+        
+        function getAllItems() {
+            let arr = [];
+            Object.values(DATA).forEach(l => arr = arr.concat(l.data));
+            return arr;
+        }
+
+        // --- SOUND MANAGER ---
+        const SoundMgr = {
+            playWord: (src) => {
+                const bgm = document.getElementById('bg-music');
+                const word = document.getElementById('s-word');
+                if(src) word.src = src;
+                
+                if(word.src) {
+                    bgm.pause();
+                    word.currentTime = 0;
+                    word.play().catch(e=>{});
+                    word.onended = () => { if(GameManager.active) bgm.play().catch(e=>{}); };
+                }
+            },
+            playFX: (type) => {
+                const s = document.getElementById(type === 'correct' ? 's-correct' : 's-wrong');
+                s.currentTime = 0; s.play().catch(e=>{});
+            }
+        };
+
+        // --- GAME MANAGER ---
+        const GameManager = {
+            active: null,
+            launch: (gameId) => {
+                GameManager.active = gameId;
+                document.getElementById('main-menu').style.display = 'none';
+                document.getElementById('back-home-btn').style.display = 'block';
+                document.querySelectorAll('.game-view').forEach(el => el.style.display = 'none');
+                
+                const bgm = document.getElementById('bg-music');
+                bgm.volume = 0.2; bgm.play().catch(e=>{});
+
+                if(gameId === 'snake') {
+                    document.getElementById('snake-view').style.display = 'flex';
+                    SnakeGame.start();
+                } else if(gameId === 'eboard') {
+                    document.getElementById('eboard-view').style.display = 'flex';
+                    EBoardGame.init();
+                } else if(gameId === 'memory') {
+                    document.getElementById('memory-view').style.display = 'flex';
+                    MemoryGame.init();
+                } else if(gameId === 'audio') {
+                    document.getElementById('audio-view').style.display = 'flex';
+                    AudioGame.init();
+                } else if(gameId === 'whack') {
+                    document.getElementById('whack-view').style.display = 'flex';
+                    WhackGame.init();
+                }
+            },
+            returnToMenu: () => {
+                GameManager.active = null;
+                document.getElementById('bg-music').pause();
+                document.querySelectorAll('.game-view').forEach(el => el.style.display = 'none');
+                document.getElementById('back-home-btn').style.display = 'none';
+                document.getElementById('main-menu').style.display = 'flex';
+                
+                SnakeGame.stop();
+                WhackGame.stop();
+            }
+        };
+
+        // --- 1. SNAKE GAME (FIXED) ---
+        const SnakeGame = (() => {
+            let canvas, ctx, snake, food, dir, score, loop, q;
+            const size=20, count=16; 
+            let touchStartX=0, touchStartY=0;
+            // FIX: Array of random bright colors for the bubbles
+            const FOOD_COLORS = ['#e74c3c', '#e67e22', '#f1c40f', '#2ecc71', '#3498db', '#9b59b6', '#1abc9c', '#ff00ff'];
+            
+            function start() {
+                canvas = document.getElementById('snake-canvas');
+                ctx = canvas.getContext('2d');
+                canvas.width = canvas.height = size*count;
+                snake = [{x:8,y:8}, {x:7,y:8}, {x:6,y:8}];
+                dir = {x:1,y:0}; score=0;
+                document.getElementById('snake-overlay').style.display = 'none';
+                newQuestion();
+                clearInterval(loop);
+                loop = setInterval(update, 180);
+                
+                window.onkeydown = (e) => {
+                   if(e.key==='ArrowUp') input('up');
+                   if(e.key==='ArrowDown') input('down');
+                   if(e.key==='ArrowLeft') input('left');
+                   if(e.key==='ArrowRight') input('right');
+                };
+                
+                canvas.ontouchstart = (e) => { touchStartX = e.changedTouches[0].screenX; touchStartY = e.changedTouches[0].screenY; };
+                canvas.ontouchend = (e) => {
+                    let dx = e.changedTouches[0].screenX - touchStartX;
+                    let dy = e.changedTouches[0].screenY - touchStartY;
+                    if(Math.abs(dx) > Math.abs(dy)) { dx>0 ? input('right'):input('left'); }
+                    else { dy>0 ? input('down'):input('up'); }
+                };
+            }
+            
+            function newQuestion() {
+                const items = getAllItems();
+                q = items[Math.floor(Math.random()*items.length)];
+                document.getElementById('snake-img').src = q.i;
+                document.getElementById('snake-word').textContent = q.w;
+                document.getElementById('s-word').src = q.s;
+                SoundMgr.playWord();
+                
+                food = [];
+                for(let i=0; i<3; i++) {
+                    let txt = (i===0) ? q.a : ALL_BLENDS[Math.floor(Math.random()*ALL_BLENDS.length)];
+                    // FIX: Assign random color
+                    let randColor = FOOD_COLORS[Math.floor(Math.random() * FOOD_COLORS.length)];
+                    food.push({
+                        x:Math.floor(Math.random()*count), 
+                        y:Math.floor(Math.random()*count), 
+                        t:txt, 
+                        c: (i===0),
+                        color: randColor 
+                    });
+                }
+            }
+            
+            function update() {
+                let head = {x:snake[0].x+dir.x, y:snake[0].y+dir.y};
+                if(head.x<0) head.x=count-1; if(head.x>=count) head.x=0;
+                if(head.y<0) head.y=count-1; if(head.y>=count) head.y=0;
+                
+                // FIX: Check Self Collision (Hit Body)
+                if(snake.some(s => s.x === head.x && s.y === head.y)) {
+                    SoundMgr.playFX('wrong');
+                    document.getElementById('snake-final').textContent = score;
+                    document.getElementById('snake-overlay').style.display = 'flex';
+                    clearInterval(loop);
+                    return;
+                }
+
+                let ateIndex = food.findIndex(f => f.x===head.x && f.y===head.y);
+                if(ateIndex !== -1) {
+                    if(food[ateIndex].c) {
+                        score+=10; document.getElementById('snake-score').textContent = "SCORE: "+score;
+                        snake.push({...snake[snake.length-1]});
+                        newQuestion();
+                    } else {
+                        SoundMgr.playFX('wrong');
+                        // Just a penalty sound, game continues
+                    }
+                } else {
+                    snake.pop(); 
+                }
+                snake.unshift(head);
+                draw();
+            }
+            
+            function draw() {
+                ctx.fillStyle = '#1a1a2e'; ctx.fillRect(0,0,canvas.width,canvas.height);
+                
+                ctx.strokeStyle = '#252540'; ctx.lineWidth = 1;
+                for(let i=0; i<count; i++) {
+                    ctx.beginPath(); ctx.moveTo(i*size,0); ctx.lineTo(i*size,canvas.height); ctx.stroke();
+                    ctx.beginPath(); ctx.moveTo(0,i*size); ctx.lineTo(canvas.width,i*size); ctx.stroke();
+                }
+
+                snake.forEach((s, i) => { 
+                    ctx.fillStyle = (i===0) ? '#2ecc71' : '#27ae60'; 
+                    ctx.beginPath();
+                    let radius = (i===0) ? size/2 : size/2 - 2;
+                    ctx.arc(s.x*size + size/2, s.y*size + size/2, radius, 0, Math.PI*2);
+                    ctx.fill();
+                    
+                    if(i===0) {
+                        ctx.fillStyle = 'white';
+                        ctx.beginPath(); ctx.arc(s.x*size+6, s.y*size+6, 3, 0, Math.PI*2); ctx.fill();
+                        ctx.beginPath(); ctx.arc(s.x*size+14, s.y*size+6, 3, 0, Math.PI*2); ctx.fill();
+                        ctx.fillStyle = 'black';
+                        ctx.beginPath(); ctx.arc(s.x*size+6 + dir.x*2, s.y*size+6 + dir.y*2, 1, 0, Math.PI*2); ctx.fill();
+                        ctx.beginPath(); ctx.arc(s.x*size+14 + dir.x*2, s.y*size+6 + dir.y*2, 1, 0, Math.PI*2); ctx.fill();
+                    }
+                });
+                
+                food.forEach(f => {
+                    // FIX: Use random color instead of yellow/red logic
+                    ctx.fillStyle = f.color;
+                    ctx.beginPath(); ctx.arc(f.x*size+10, f.y*size+10, 9, 0, Math.PI*2); ctx.fill();
+                    ctx.strokeStyle = 'white'; ctx.lineWidth = 1; ctx.stroke();
+                    ctx.fillStyle = '#222'; ctx.font = 'bold 10px Arial'; ctx.textAlign='center'; 
+                    ctx.fillText(f.t, f.x*size+10, f.y*size+14);
+                });
+            }
+            
+            function input(d) {
+                if(d==='up' && dir.y===0) dir={x:0,y:-1};
+                if(d==='down' && dir.y===0) dir={x:0,y:1};
+                if(d==='left' && dir.x===0) dir={x:-1,y:0};
+                if(d==='right' && dir.x===0) dir={x:1,y:0};
+            }
+            return { start, stop: ()=>clearInterval(loop), input };
+        })();
+
+        // --- 2. E-BOARD GAME (FIXED) ---
+        const EBoardGame = (() => {
+            let lvl=1, qIdx=0, score=0, currentQ;
+            function init() {
+                lvl=1; qIdx=0; score=0;
+                document.getElementById('eb-overlay').style.display='none';
+                loadLevel();
+            }
+            function loadLevel() {
+                document.getElementById('eb-badge').textContent = DATA[lvl].name;
+                const list = DATA[lvl].data;
+                currentQ = list[Math.floor(Math.random()*list.length)];
+                
+                document.getElementById('eb-img').src = currentQ.i;
+                document.getElementById('eb-word').textContent = currentQ.w;
+                document.getElementById('s-word').src = currentQ.s;
+                SoundMgr.playWord();
+                
+                const box = document.getElementById('eb-choices');
+                box.innerHTML = '';
+                let opts = [currentQ.a];
+                while(opts.length<3) {
+                    let r = ALL_BLENDS[Math.floor(Math.random()*ALL_BLENDS.length)];
+                    if(!opts.includes(r)) opts.push(r);
+                }
+                opts.sort(()=>Math.random()-0.5);
+                
+                opts.forEach(o => {
+                    let b = document.createElement('button');
+                    b.className = 'eb-btn'; b.textContent = o;
+                    b.onclick = () => check(b, o);
+                    box.appendChild(b);
+                });
+                document.getElementById('eb-next').style.display='none';
+            }
+            
+            function check(btn, ans) {
+                if(ans === currentQ.a) {
+                    // Correct
+                    btn.classList.add('correct'); score+=10;
+                    document.getElementById('eb-word').textContent = currentQ.w.replace('__', ans);
+                    SoundMgr.playFX('correct');
+                    confetti({origin:{y:0.7}});
+                    // FIX: Show Next button ONLY when correct
+                    document.getElementById('eb-next').style.display='block';
+                } else {
+                    // Wrong
+                    btn.classList.add('wrong'); 
+                    SoundMgr.playFX('wrong');
+                    // FIX: Do NOT show Next button, force retry
+                }
+                document.getElementById('eb-score').textContent = "Score: "+score;
+            }
+            
+            function next() {
+                qIdx++;
+                if(qIdx > 2) {
+                    lvl++; qIdx=0;
+                    if(lvl>3) { document.getElementById('eb-overlay').style.display='flex'; return; }
+                    alert("Level Up!");
+                }
+                loadLevel();
+            }
+            return { init, next };
+        })();
+
+        // --- 3. MEMORY GAME ---
+        const MemoryGame = (() => {
+            let locked=false, flipped=[];
+            function init() {
+                const grid = document.getElementById('mem-grid');
+                grid.innerHTML = '';
+                document.getElementById('mem-overlay').style.display='none';
+                
+                let items = getAllItems().sort(()=>Math.random()-0.5).slice(0,4);
+                let deck = [];
+                items.forEach((item, i) => {
+                    deck.push({id:i, type:'img', content:item.i});
+                    deck.push({id:i, type:'text', content:item.a});
+                });
+                deck.sort(()=>Math.random()-0.5);
+                
+                deck.forEach(d => {
+                    let el = document.createElement('div');
+                    el.className = 'mem-card';
+                    el.innerHTML = `
+                        <div class="mem-face mem-front">?</div>
+                        <div class="mem-face mem-back">
+                            ${d.type==='img' ? `<img src="${d.content}">` : `<span>${d.content}</span>`}
+                        </div>
+                    `;
+                    el.onclick = () => flip(el, d);
+                    grid.appendChild(el);
+                });
+                flipped=[]; locked=false;
+                document.getElementById('mem-score').textContent='0';
+            }
+            function flip(el, data) {
+                if(locked || el.classList.contains('flipped')) return;
+                el.classList.add('flipped');
+                flipped.push({el, data});
+                
+                if(flipped.length === 2) {
+                    locked = true;
+                    if(flipped[0].data.id === flipped[1].data.id) {
+                        SoundMgr.playFX('correct');
+                        flipped = []; locked = false;
+                        let s = parseInt(document.getElementById('mem-score').textContent)+1;
+                        document.getElementById('mem-score').textContent = s;
+                        if(s===4) setTimeout(()=>document.getElementById('mem-overlay').style.display='flex', 500);
+                    } else {
+                        setTimeout(() => {
+                            flipped[0].el.classList.remove('flipped');
+                            flipped[1].el.classList.remove('flipped');
+                            flipped = []; locked = false;
+                        }, 1000);
+                    }
+                }
+            }
+            return { init };
+        })();
+
+        // --- 4. AUDIO HUNTER ---
+        const AudioGame = (() => {
+            let score = 0, target;
+            function init() {
+                score=0; document.getElementById('aud-score').textContent='0';
+                document.getElementById('audio-overlay').style.display='none';
+                loadRound();
+            }
+            function loadRound() {
+                const all = getAllItems();
+                let set = [all[Math.floor(Math.random()*all.length)]];
+                target = set[0];
+                document.getElementById('s-word').src = target.s;
+                while(set.length<4) {
+                    let r = all[Math.floor(Math.random()*all.length)];
+                    if(!set.includes(r)) set.push(r);
+                }
+                set.sort(()=>Math.random()-0.5);
+                const grid = document.getElementById('audio-grid');
+                grid.innerHTML='';
+                set.forEach(item => {
+                    let d = document.createElement('div');
+                    d.className = 'audio-card';
+                    d.innerHTML = `<img src="${item.i}">`;
+                    d.onclick = () => check(d, item);
+                    grid.appendChild(d);
+                });
+                SoundMgr.playWord();
+            }
+            function check(el, item) {
+                if(item === target) {
+                    el.style.background = '#2ecc71';
+                    SoundMgr.playFX('correct');
+                    score++; document.getElementById('aud-score').textContent=score;
+                    if(score>=5) document.getElementById('audio-overlay').style.display='flex';
+                    else setTimeout(loadRound, 1000);
+                } else {
+                    SoundMgr.playFX('wrong');
+                }
+            }
+            return { init };
+        })();
+
+        // --- 5. WHACK-A-BLEND ---
+        const WhackGame = (() => {
+            let score=0, time=60, timer, moleTimer, targetBlend;
+            const holes = [];
+            
+            function init() {
+                const board = document.getElementById('wh-board');
+                board.innerHTML = '';
+                holes.length = 0;
+                for(let i=0; i<9; i++) {
+                    let h = document.createElement('div'); h.className = 'hole';
+                    let m = document.createElement('div'); m.className = 'mole';
+                    m.onclick = () => hit(m);
+                    h.appendChild(m); board.appendChild(h); holes.push(m);
+                }
+                score=0; time=60;
+                document.getElementById('wh-score').textContent = score;
+                document.getElementById('whack-overlay').style.display = 'none';
+                
+                changeTarget();
+                clearInterval(timer); clearInterval(moleTimer);
+                timer = setInterval(() => {
+                    time--; document.getElementById('wh-time').textContent = time;
+                    if(time<=0) endGame();
+                }, 1000);
+                moleTimer = setInterval(popUp, 800);
+            }
+            
+            function changeTarget() {
+                let items = getAllItems();
+                let t = items[Math.floor(Math.random()*items.length)];
+                targetBlend = t.a;
+                document.getElementById('wh-img').src = t.i;
+                document.getElementById('wh-word').textContent = t.w;
+            }
+
+            function popUp() {
+                let h = holes[Math.floor(Math.random()*holes.length)];
+                if(h.classList.contains('up')) return;
+                let txt = (Math.random()<0.4) ? targetBlend : ALL_BLENDS[Math.floor(Math.random()*ALL_BLENDS.length)];
+                h.textContent = txt; h.dataset.val = txt;
+                h.classList.remove('hit'); h.classList.add('up');
+                setTimeout(() => h.classList.remove('up'), 700);
+            }
+
+            function hit(mole) {
+                if(!mole.classList.contains('up') || mole.classList.contains('hit')) return;
+                mole.classList.add('hit'); mole.classList.remove('up');
+                if(mole.dataset.val === targetBlend) {
+                    SoundMgr.playFX('correct'); score+=10; changeTarget();
+                } else {
+                    SoundMgr.playFX('wrong'); score-=5;
+                }
+                document.getElementById('wh-score').textContent = score;
+            }
+
+            function endGame() {
+                clearInterval(timer); clearInterval(moleTimer);
+                document.getElementById('wh-final').textContent = "Score: " + score;
+                document.getElementById('whack-overlay').style.display = 'flex';
+                confetti();
+            }
+
+            return { init, stop: ()=>{ clearInterval(timer); clearInterval(moleTimer); } };
+        })();
+    </script>
+</body>
+</html>
